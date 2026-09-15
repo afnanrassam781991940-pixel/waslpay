@@ -16,25 +16,40 @@ export function WebhooksPage() {
     setConfigs((prev) => prev.map((c) => c.wallet === wallet ? { ...c, enabled: !c.enabled } : c));
   }
 
-  function sendTestEvent(wallet: string) {
+  async function sendTestEvent(wallet: string) {
     setTesting(wallet);
-    setTimeout(() => {
-      setEvents((prev) => [{
-        id: `whk_test_${Date.now()}`,
-        wallet: wallet as WalletConfig['wallet'],
-        eventType: 'test.ping',
-        signature: `sha256=${Math.random().toString(16).slice(2).padEnd(64, '0')}`,
-        verified: true,
-        status: 'processed',
-        payloadSize: 128,
-        receivedAt: new Date().toISOString(),
-        processedAt: new Date().toISOString(),
-        transactionRef: 'TEST-' + Date.now(),
-        ipAddress: '127.0.0.1',
-        latencyMs: Math.floor(Math.random() * 50 + 5),
-      }, ...prev]);
+    try {
+      const response = await fetch('http://localhost:8000/webhooks/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          wallet: wallet,
+          reference: `REF-${Date.now()}`,
+          amount: 5000,
+          customer_phone: '+967770000000'
+        })
+      });
+
+      const resData = await response.json();
+
+      if (response.ok && resData.ok) {
+        setEvents((prev) => [{
+          id: `whk_${Date.now()}`,
+          wallet: wallet as WalletConfig['wallet'],
+          eventType: 'payment.success',
+          signature: resData.signature,
+          payload: resData.payload,
+          status: 'success',
+          statusCode: 200,
+          receivedAt: new Date().toISOString(),
+          processedAt: new Date().toISOString()
+        }, ...prev]);
+      }
+    } catch (error) {
+      console.error('Failed to simulate webhook:', error);
+    } finally {
       setTesting(null);
-    }, 1000);
+    }
   }
 
   const stats = {
